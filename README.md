@@ -1,7 +1,7 @@
 # Support Ticket AI System
 
 An AI-powered system for querying support ticket data in natural language and detecting anomalies, built with FastAPI, Streamlit, and an LLM (via Groq's free tier).
-
+Live:https://support-tickets-w21avxc8c6.streamlit.app/
 ## Architecture Overview
 
 - **Data layer**: CSV loaded into a pandas DataFrame at startup (`support_tickets.csv`, 500 rows).
