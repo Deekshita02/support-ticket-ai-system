@@ -2,7 +2,29 @@ import streamlit as st
 import pandas as pd
 import requests
 
+import os, sys, time, subprocess
+
 API_URL = "http://localhost:8000"
+
+@st.cache_resource
+def start_api():
+    try:
+        os.environ["GROQ_API_KEY"] = st.secrets["GROQ_API_KEY"]
+    except Exception:
+        pass  # running locally: use the environment variable
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "main:app", "--port", "8000"],
+        cwd=os.path.dirname(os.path.abspath(__file__)),
+    )
+    for _ in range(60):
+        try:
+            requests.get(f"{API_URL}/health", timeout=1)
+            break
+        except requests.RequestException:
+            time.sleep(0.5)
+    return proc
+
+start_api()
 
 st.set_page_config(page_title="Support Ticket AI", layout="wide")
 st.title("Support Ticket AI System")
