@@ -48,6 +48,7 @@ Rules:
   Set ticket_scope only if the user says which one; otherwise null. Keep the months the user named, even if you doubt the data has them.
 - For tickets open during a time window, return instead:
   {{"operation": "open_in_window", "start_time": "HH:MM", "end_time": "HH:MM", "date": "YYYY-MM-DD" or null, "filters": [...]}}
+  "Open" here is computed by the code, so do not add a status filter for it.
   Use 24-hour times. Use null for "today" or when no date is given. Never guess a date.
 - If the question needs anything these shapes cannot express (for example "older than 12 hours"), return
   {{"operation": "unsupported", "reason": "<short reason>"}}. Never drop part of a question.
@@ -167,7 +168,15 @@ def execute_spec(data, spec: dict):
     if op == "open_in_window":
         # "today" comes from the full dataset, not from the filtered rows
         reference = data["created_at"].max().strftime("%Y-%m-%d")
-        return composed.open_in_window(filtered, {**spec, "reference_date": reference})
+        # "open during the window" is decided from timestamps. A filter on today's
+        # status that only restates "open" would drop tickets resolved later.
+        kept = [f for f in filters if not composed.restates_open(f)]
+        answer = composed.open_in_window(apply_filters(data, kept),
+                                         {**spec, "reference_date": reference})
+        if len(kept) < len(filters):
+            answer["assumptions"].append(
+                "Ignored a current-status filter: 'open' is judged at the time of the window.")
+        return answer
 
     if op == "count":
         if group_by:

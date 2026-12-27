@@ -117,3 +117,9 @@ def test_real_data_window(real):
     result = execute_spec(real, window())
     assert result["result"] == 177
     assert result["breakdown"]["still_unresolved_in_data"] == 171
+
+
+@pytest.mark.parametrize("op, value", [("==", "Open"), ("!=", "Resolved")])
+def test_status_filter_does_not_change_open_during_window(op, value):
+    spec = window(filters=[{"column": "status", "op": op, "value": value}])
+    assert execute_spec(WINDOW, spec)["result"] == 3

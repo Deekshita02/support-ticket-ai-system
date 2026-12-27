@@ -65,6 +65,13 @@ def validate_window(spec):
     return None
 
 
+def restates_open(f):
+    if f.get("column") != "status":
+        return False
+    op, value = f.get("op"), str(f.get("value")).lower()
+    return (op == "==" and value == "open") or (op == "!=" and value == "resolved")
+
+
 def agent_metric_change(data, spec):
     metric, direction = spec["metric"], spec["direction"]
     start, end = spec["start_month"], spec["end_month"]
