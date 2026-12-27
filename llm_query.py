@@ -3,6 +3,8 @@ import json
 import operator
 from openai import OpenAI
 
+import composed
+
 SCHEMA_DESCRIPTION = """
 Columns available in the dataset:
 - ticket_id (string)
@@ -22,7 +24,7 @@ SYSTEM_PROMPT = f"""You convert a user's question about a support ticket dataset
 
 Return ONLY valid JSON (no markdown, no explanation) matching this shape:
 {{
-  "operation": "count" | "average" | "sum" | "min" | "max" | "list" | "group_count",
+  "operation": "count" | "average" | "sum" | "min" | "max" | "list" | "group_count" | "agent_metric_change" | "open_in_window" | "unsupported",
   "target_column": "<column name or null>",
   "filters": [
      {{"column": "<column>", "op": "==" | "!=" | ">" | "<" | ">=" | "<=" | "contains" | "is_null" | "not_null", "value": "<value or null>"}}
@@ -37,7 +39,18 @@ Rules:
 - "operation" = "group_count" when the question asks "which agent has the most/least..." — set "group_by" to that column.
 - "operation" = "list" when the user wants to see actual matching tickets — set "limit" (default 10 if unspecified).
 - For "unresolved" tickets, use column "status", op "!=", value "Resolved".
-- For time-based questions like "older than 24 hours", skip time filters — leave that reasoning to the code layer.
+- "average"/"sum"/"min"/"max"/"count" may set "group_by" for "per agent", "by category" and similar.
+- For "agents whose average <metric> fell/rose from <month> to <month>", return instead:
+  {{"operation": "agent_metric_change", "metric": "customer_rating" | "response_time_hrs" | "resolution_time_hrs",
+    "direction": "fell" | "rose", "start_month": <1-12>, "end_month": <1-12>, "year": <int or null>,
+    "min_tickets": <N for "more than N tickets", else null>,
+    "ticket_scope": "each_month" | "both_months" | "all_time" | null}}
+  Set ticket_scope only if the user says which one; otherwise null. Keep the months the user named, even if you doubt the data has them.
+- For tickets open during a time window, return instead:
+  {{"operation": "open_in_window", "start_time": "HH:MM", "end_time": "HH:MM", "date": "YYYY-MM-DD" or null, "filters": [...]}}
+  Use 24-hour times. Use null for "today" or when no date is given. Never guess a date.
+- If the question needs anything these shapes cannot express (for example "older than 12 hours"), return
+  {{"operation": "unsupported", "reason": "<short reason>"}}. Never drop part of a question.
 - Only output the JSON object, nothing else.
 """
 
@@ -46,7 +59,8 @@ ALLOWED_COLUMNS = {
     "response_time_hrs", "resolution_time_hrs", "agent_id",
     "customer_rating", "issue_summary",
 }
-ALLOWED_OPERATIONS = {"count", "average", "sum", "min", "max", "group_count", "list"}
+ALLOWED_OPERATIONS = {"count", "average", "sum", "min", "max", "group_count", "list",
+                      "agent_metric_change", "open_in_window"}
 ALLOWED_FILTER_OPS = {"==", "!=", ">", "<", ">=", "<=", "is_null", "not_null", "contains"}
 
 OPS = {
@@ -89,6 +103,8 @@ def validate_spec(spec: dict):
     if not isinstance(spec, dict):
         return False, "Query specification must be a JSON object."
     operation = spec.get("operation")
+    if operation == "unsupported":
+        return False, f"This question is not supported yet: {spec.get('reason')}"
     if operation not in ALLOWED_OPERATIONS:
         return False, f"Unsupported operation: {operation}"
     target_column = spec.get("target_column")
@@ -107,6 +123,12 @@ def validate_spec(spec: dict):
             return False, f"Invalid filter column: {f.get('column')}"
         if f.get("op") not in ALLOWED_FILTER_OPS:
             return False, f"Invalid filter operator: {f.get('op')}"
+    if operation == "agent_metric_change":
+        error = composed.validate_change(spec)
+        return error is None, error
+    if operation == "open_in_window":
+        error = composed.validate_window(spec)
+        return error is None, error
     return True, None
 
 
@@ -140,15 +162,32 @@ def execute_spec(data, spec: dict):
 
     filtered = apply_filters(data, filters)
 
+    if op == "agent_metric_change":
+        return composed.agent_metric_change(data, spec)
+    if op == "open_in_window":
+        # "today" comes from the full dataset, not from the filtered rows
+        reference = data["created_at"].max().strftime("%Y-%m-%d")
+        return composed.open_in_window(filtered, {**spec, "reference_date": reference})
+
     if op == "count":
+        if group_by:
+            if group_by not in filtered.columns:
+                return {"error": f"Invalid group_by: {group_by}"}
+            return {"result": filtered.groupby(group_by).size().to_dict()}
         return {"result": int(len(filtered))}
     elif op in ("average", "sum", "min", "max"):
         if not target or target not in filtered.columns:
             return {"error": f"Invalid target_column: {target}"}
+        func = {"average": "mean", "sum": "sum", "min": "min", "max": "max"}[op]
+        if group_by:
+            if group_by not in filtered.columns:
+                return {"error": f"Invalid group_by: {group_by}"}
+            values = filtered.dropna(subset=[target]).groupby(group_by)[target].agg(func)
+            return {"result": {k: round(float(v), 2) for k, v in values.items()}}
         series = filtered[target].dropna()
         if series.empty:
             return {"result": None, "note": "No matching rows with non-null values"}
-        val = getattr(series, {"average": "mean", "sum": "sum", "min": "min", "max": "max"}[op])()
+        val = getattr(series, func)()
         return {"result": round(float(val), 2)}
     elif op == "group_count":
         if not group_by or group_by not in filtered.columns:

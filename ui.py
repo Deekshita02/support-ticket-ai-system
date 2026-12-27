@@ -27,6 +27,19 @@ with tab1:
                         result = data.get("result", {})
                         if "error" in result:
                             st.error(result["error"])
+                        elif "assumptions" in result:
+                            value = result["result"]
+                            if isinstance(value, list):
+                                st.write(f"{len(value)} agents match.")
+                                st.dataframe(pd.DataFrame(value))
+                            else:
+                                st.success(f"Answer: {value}")
+                            if "breakdown" in result:
+                                st.json(result["breakdown"])
+                            st.markdown("**Assumptions**\n" + "\n".join(f"- {a}" for a in result["assumptions"]))
+                            if "alternatives" in result:
+                                st.write("Other readings of the ticket threshold:")
+                                st.json(result["alternatives"])
                         elif "result" in result and isinstance(result["result"], list):
                             st.write(f"Matched {result.get('matched_total', len(result['result']))} tickets. Showing top results:")
                             st.dataframe(pd.DataFrame(result["result"]))

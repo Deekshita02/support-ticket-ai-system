@@ -78,6 +78,12 @@ The UI expects the API to be running at `http://localhost:8000`.
 {"total_anomalies": 97, "anomalies": [{"ticket_id": "TKT-023", "anomaly_type": "abnormally_long_resolution", ...}]}
 ```
 
+## Composed and time-window queries
+- Month-over-month by agent: "agents whose average rating fell from January to March, among agents with more than 10 tickets". By default the threshold applies to each compared month; other readings are shown alongside.
+- Open during a window: "tickets open from 10AM to 2PM today". "Today" is the last day in the dataset. Unresolved backlog is reported separately from tickets created in the window.
+
+Both return their assumptions with the answer. Run tests with `pip install pytest && pytest`; check the LLM translation with `python live_check.py`.
+
 ## Known Limitations
 
 - Time-based phrasing (e.g., "older than 12 hours") in NL queries is not parsed into a time filter by the LLM layer; this specific logic is instead handled deterministically in the anomaly detection endpoint, since reasoning about "current time" from an LLM is unreliable and the dataset is historical (not live).
@@ -87,7 +93,7 @@ The UI expects the API to be running at `http://localhost:8000`.
 
 ## What I'd Improve With More Time
 
-- Support compound time-based NL queries (e.g. "critical tickets open more than 12 hours") end-to-end through the LLM layer.
+- Support ticket-age queries (e.g. "critical tickets open more than 12 hours") end-to-end through the LLM layer.
 - Add caching for repeated identical questions.
 - Add unit tests for `validate_spec` and `execute_spec` edge cases.
 - Containerize with Docker for guaranteed single-command startup across environments.
