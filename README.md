@@ -90,7 +90,6 @@ Both return their assumptions with the answer. Run tests with `pip install pytes
 - Close time is estimated as created_at + resolution_time_hrs.
 - No authentication on the API or the app; add it before any real use.
 - Groq free-tier has daily/rate limits; heavy concurrent use may hit them.
-
 ## What I'd Improve With More Time
 
 - Support ticket-age queries (e.g. "critical tickets open more than 12 hours") end-to-end through the LLM layer.
