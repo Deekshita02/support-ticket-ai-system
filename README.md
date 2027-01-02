@@ -37,17 +37,16 @@ Place `support_tickets.csv` in the project root (or set `DATA_PATH` env var to i
 
 ## Running the System
 
-**Start the API:**
-```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-**Start the UI (in a separate terminal):**
 ```bash
 streamlit run ui.py
 ```
 
-The UI expects the API to be running at `http://localhost:8000`.
+The UI starts the API on port 8000 automatically. On Streamlit Cloud, add `GROQ_API_KEY` under the app's Secrets.
+
+To run only the API:
+```bash
+uvicorn main:app --host 0.0.0.0 --port 8000
+```
 
 ## API Endpoints
 
