@@ -5,7 +5,7 @@ Live: https://support-ticket-ai-system-jzqo5mvv4gt5sqwcackhb2.streamlit.app/
 ## Architecture Overview
 
 - **Data layer**: CSV loaded into a pandas DataFrame at startup (`support_tickets.csv`, 500 rows).
-- **NL query layer** (`llm_query.py`): The LLM does NOT answer questions directly from raw data (to avoid hallucinated numbers). Instead, it translates a natural language question into a structured JSON "query spec" (operation, filters, target column, group-by). This spec is validated against an allow-list of columns/operations/operators, then executed deterministically in pandas. This guarantees numeric accuracy — the LLM only handles intent parsing, never arithmetic.
+- **NL query layer** (`llm_query.py`): The LLM does NOT answer questions directly from raw data (to avoid hallucinated numbers). Instead, it translates a natural language question into a structured JSON "query spec" (operation, filters, target column, group-by). This spec is validated against an allow-list of columns/operations/operators, then executed deterministically in pandas. The arithmetic is done in code but the LLM can still misread a question so the parsed spec is returned with each result. Month-over-month and time-window calculations live in composed.py.
 - **Anomaly detection** (`anomaly.py`): Pure rule-based logic, no LLM involved (deliberate choice — anomaly rules are deterministic and don't need NL understanding):
   - Abnormally long resolution times: `resolution_time_hrs > mean + 2*std` (Resolved tickets only)
   - Unresolved high-priority tickets older than a configurable threshold (default 24h), using the latest timestamp in the dataset as the reference "now" for reproducibility.
@@ -86,14 +86,14 @@ Both return their assumptions with the answer. Run tests with `pip install pytes
 
 ## Known Limitations
 
-- Time-based phrasing (e.g., "older than 12 hours") in NL queries is not parsed into a time filter by the LLM layer; this specific logic is instead handled deterministically in the anomaly detection endpoint, since reasoning about "current time" from an LLM is unreliable and the dataset is historical (not live).
-- The LLM occasionally may propose a filter on a column/operator outside the allow-list; this is caught by `validate_spec()` and returned as a clear error rather than crashing or producing an incorrect result.
-- No authentication on API endpoints (out of scope for this assessment).
+- Time-window questions are supported but ticket-age questions (e.g. "older than 12 hours") are not; the LLM is instructed to return them as unsupported.
+- Month-over-month questions cover per-agent changes only, not any nested question.
+- Close time is estimated as created_at + resolution_time_hrs.
 - Groq free-tier has daily/rate limits; heavy concurrent use may hit them.
 
 ## What I'd Improve With More Time
 
 - Support ticket-age queries (e.g. "critical tickets open more than 12 hours") end-to-end through the LLM layer.
 - Add caching for repeated identical questions.
-- Add unit tests for `validate_spec` and `execute_spec` edge cases.
+- Extend the tests to cover more edge cases and the LLM translation step.
 - Containerize with Docker for guaranteed single-command startup across environments.
