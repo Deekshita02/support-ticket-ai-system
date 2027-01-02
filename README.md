@@ -88,6 +88,7 @@ Both return their assumptions with the answer. Run tests with `pip install pytes
 - Time-window questions are supported but ticket-age questions (e.g. "older than 12 hours") are not; the LLM is instructed to return them as unsupported.
 - Month-over-month questions cover per-agent changes only, not any nested question.
 - Close time is estimated as created_at + resolution_time_hrs.
+- No authentication on the API or the app; add it before any real use.
 - Groq free-tier has daily/rate limits; heavy concurrent use may hit them.
 
 ## What I'd Improve With More Time
